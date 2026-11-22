@@ -74,9 +74,10 @@ public:
     // Always called with exactly kFlashPageSize bytes at a page boundary.
     virtual bool write_page(uint32_t offset, const uint8_t *data) = 0;
 
-    // Read back from an absolute device offset. This must not go through
-    // XIP: the RP2350 remaps the XIP window to the running partition, so an
-    // address inside the target partition is out of bounds from there.
+    // Read back from an absolute device offset, at most kFlashPageSize bytes
+    // at a time. This must not go through XIP: the RP2350 remaps the XIP
+    // window to the running partition, so an address inside the target
+    // partition is out of bounds from there.
     virtual bool read(uint32_t offset, uint8_t *data, size_t len) = 0;
 };
 
@@ -123,6 +124,7 @@ enum class OtaResult
     RebootingToA,        // running on B, handed the request over to A
     BootInfoFailed,
     NotPartitioned,
+    NoBPartition, // the running partition is neither an A with a B nor a B
     PartitionTableFailed,
     EmptyImage,
     ImageTooLarge,
@@ -140,15 +142,22 @@ const char *to_string(OtaResult result);
 // Marker in reboot param p0 meaning "p1 is an OTA request to resume".
 constexpr uint32_t kResumeMagic = 0x07AC0DE5u;
 
-// Delay before rebooting, so the last report has time to go out.
+// The bootrom reboots this long after it accepts a reboot request. The last
+// report is sent and flushed inside that window, after the bootrom has
+// accepted, so the ground never hears "rebooting" for a reboot that failed.
 constexpr uint32_t kRebootDelayMs = 1000;
 constexpr uint32_t kRebootToADelayMs = 200;
+
+// The RP2350 partition table holds at most this many partitions.
+constexpr int kMaxPartitions = 16;
 
 // If this boot was a handover from B, the token B was given. Worst case for
 // stale params from some unrelated reboot is an update that asks for an
 // image that is not there, which fails harmlessly.
 std::optional<uint32_t> resume_token_from(const BootInfo &info);
 
+// Not reentrant: every instance shares one set of static buffers, so the
+// 4.25 KiB they need never lands on the caller's stack.
 class OtaUpdater
 {
 public:
@@ -165,6 +174,9 @@ public:
 
 private:
     OtaResult fail(OtaResult result);
+    OtaResult fail_and_invalidate(OtaResult result, PartitionLocation target);
+    bool on_b_partition(int partition);
+    void invalidate(PartitionLocation target);
     bool write_image(ImageSource &image, PartitionLocation target,
                      uint32_t &crc, OtaResult &err);
     bool verify_image(PartitionLocation target, uint32_t size, uint32_t crc,
@@ -174,11 +186,6 @@ private:
     Bootrom &bootrom_;
     BootDevice &device_;
     Environment &env_;
-
-    // Members rather than locals: OTA runs on the main loop's stack, which
-    // is not ours to spend on 1.25 KiB of buffers.
-    uint8_t page_[kFlashPageSize];
-    uint8_t header_[kHeaderScanBytes];
 };
 
 } // namespace ota

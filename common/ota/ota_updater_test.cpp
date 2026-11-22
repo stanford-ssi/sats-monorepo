@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/ota/ota_updater.hpp"
@@ -30,7 +32,7 @@ public:
 
     int b_partition_of(int a) override
     {
-        return a == 0 ? 1 : -1; // A (0) is paired with B (1)
+        return linked && a == 0 ? 1 : -1; // A (0) is paired with B (1)
     }
 
     bool partition_location(int index, PartitionLocation &out) override
@@ -62,6 +64,7 @@ public:
     bool boot_info_ok = true;
     bool table_ok = true;
     bool reboot_ok = true;
+    bool linked = true;
     std::map<int, PartitionLocation> partitions{{0, kPartA}, {1, kPartB}};
 
     int normal_reboots = 0;
@@ -109,6 +112,7 @@ public:
 
     bool read(uint32_t offset, uint8_t *data, size_t len) override
     {
+        EXPECT_LE(len, kFlashPageSize);
         if (fail_reads) {
             return false;
         }
@@ -140,7 +144,7 @@ public:
 
     size_t read(uint8_t *data, size_t len) override
     {
-        if (fail_reads) {
+        if (fail_reads || pos_ >= fail_at) {
             return 0;
         }
         size_t n = len;
@@ -163,6 +167,7 @@ public:
 
     size_t max_chunk = SIZE_MAX; // to model a filesystem returning short reads
     bool fail_reads = false;
+    size_t fail_at = SIZE_MAX; // reads fail once this many bytes are out
     bool released = false;
 
 private:
@@ -193,23 +198,35 @@ public:
     std::vector<size_t> flushes_after; // reports queued at each flush
 };
 
-// A structurally valid image: patterned filler with a picobin start block
-// carrying an IMAGE_TYPE item, TBYB or not.
-std::vector<uint8_t> make_image(size_t len, bool tbyb)
+// A structurally valid image: patterned filler with a complete picobin block
+// (start marker, IMAGE_TYPE, LAST, loop link, end marker) at `header_at`, laid
+// out the way the SDK's crt0 emits it.
+std::vector<uint8_t> make_image(size_t len, bool tbyb, size_t header_at = 0)
 {
     std::vector<uint8_t> img(len);
     for (size_t i = 0; i < len; i++) {
         img[i] = uint8_t(i * 31 + 7);
     }
-    if (len < 8) {
+    if (len < header_at + 20) {
         return img; // too short to carry a header
     }
-    uint32_t marker = kPicobinBlockMarkerStart;
-    uint32_t item = kPicobinItemImageType | (1u << 8) |
-                    (uint32_t(tbyb ? 0x9021 : 0x1021) << 16);
-    std::memcpy(&img[0], &marker, 4);
-    std::memcpy(&img[4], &item, 4);
+    const uint32_t words[] = {
+        kPicobinBlockMarkerStart,
+        kPicobinItemImageType | (1u << 8) |
+            (uint32_t(tbyb ? 0x9021 : 0x1021) << 16),
+        kPicobinItemLast | (1u << 8), // one word of items before it
+        0,                            // a loop of one block
+        kPicobinBlockMarkerEnd,
+    };
+    std::memcpy(&img[header_at], words, sizeof(words));
     return img;
+}
+
+// True if B's first 4 KiB, where the bootrom looks, hold no bootable image.
+bool b_is_unbootable(const FakeDevice &device)
+{
+    return !image_type_flags(&device.mem[kPartB.offset], kHeaderScanBytes)
+                .has_value();
 }
 
 struct Rig
@@ -245,6 +262,15 @@ TEST(OtaUpdaterTest, WritesBAndRebootsIntoIt)
     EXPECT_EQ(rig.bootrom.last_update_offset, kPartB.offset);
     EXPECT_TRUE(image.released);
     EXPECT_TRUE(rig.device.erased_sectors.empty()); // MRAM: never erased
+}
+
+TEST(OtaUpdaterTest, FindsAHeaderPastTheFirstKibibyte)
+{
+    // The bootrom accepts a first block anywhere in the first 4 KiB.
+    Rig rig;
+    FakeImage image{make_image(8000, true, /*header_at=*/0xF00)};
+
+    EXPECT_EQ(rig.run(image), OtaResult::RebootingIntoUpdate);
 }
 
 TEST(OtaUpdaterTest, NeverTouchesPartitionA)
@@ -325,6 +351,8 @@ TEST(OtaUpdaterTest, OnBRebootsToAWithTheRequest)
     EXPECT_EQ(rig.bootrom.last_p0, kResumeMagic);
     EXPECT_EQ(rig.bootrom.last_p1, 0x5746u);
     EXPECT_FALSE(image.released);
+    ASSERT_EQ(rig.env.reports.size(), 1u);
+    EXPECT_EQ(rig.env.reports[0], to_string(OtaResult::RebootingToA));
 
     // A comes up and finds the handover.
     BootInfo on_a{0, {rig.bootrom.last_p0, rig.bootrom.last_p1}};
@@ -361,7 +389,8 @@ TEST_P(OtaFailureTest, StaysPutAndSaysWhy)
     EXPECT_EQ(rig.bootrom.normal_reboots, 0);
     EXPECT_EQ(rig.bootrom.update_reboots, 0);
     EXPECT_FALSE(image.released);
-    ASSERT_FALSE(rig.env.reports.empty());
+    EXPECT_TRUE(b_is_unbootable(rig.device));
+    ASSERT_EQ(rig.env.reports.size(), 1u);
     EXPECT_EQ(rig.env.reports.back(), to_string(c.expected));
 }
 
@@ -374,6 +403,24 @@ INSTANTIATE_TEST_SUITE_P(
         FailureCase{"NoPartition",
                     [](Rig &r, FakeImage &) { r.bootrom.info.partition = -1; },
                     300, true, OtaResult::NotPartitioned},
+        FailureCase{"Unpaired",
+                    [](Rig &r, FakeImage &) { r.bootrom.linked = false; }, 300,
+                    true, OtaResult::NoBPartition},
+        FailureCase{"NeitherAnANorAB",
+                    [](Rig &r, FakeImage &) { r.bootrom.info.partition = 2; },
+                    300, true, OtaResult::NoBPartition},
+        FailureCase{"MisalignedB",
+                    [](Rig &r, FakeImage &) {
+                        r.bootrom.partitions[1] = {kPartB.offset + 256,
+                                                   kPartB.size};
+                    },
+                    300, true, OtaResult::PartitionTableFailed},
+        FailureCase{"PartialSectorB",
+                    [](Rig &r, FakeImage &) {
+                        r.bootrom.partitions[1] = {kPartB.offset,
+                                                   kPartB.size - 256};
+                    },
+                    300, true, OtaResult::PartitionTableFailed},
         FailureCase{"PartitionTable",
                     [](Rig &r, FakeImage &) { r.bootrom.table_ok = false; },
                     300, true, OtaResult::PartitionTableFailed},
@@ -399,14 +446,60 @@ INSTANTIATE_TEST_SUITE_P(
         return std::string(info.param.name);
     });
 
-TEST(OtaUpdaterTest, ReportsAFailedReboot)
+TEST(OtaUpdaterTest, AFailedRebootKeepsTheImageAndClaimsNoSuccess)
 {
     Rig rig;
     rig.bootrom.reboot_ok = false;
     FakeImage image{make_image(300, true)};
 
     EXPECT_EQ(rig.run(image), OtaResult::RebootFailed);
-    EXPECT_EQ(rig.env.reports.back(), "OTA ERR: reboot failed");
+    EXPECT_FALSE(image.released);
+    ASSERT_EQ(rig.env.reports.size(), 1u);
+    EXPECT_EQ(rig.env.reports[0], "OTA ERR: reboot failed");
 }
+
+TEST(OtaUpdaterTest, FailedRebootToAIsNotReportedAsRebooting)
+{
+    Rig rig;
+    rig.bootrom.info.partition = 1;
+    rig.bootrom.reboot_ok = false;
+    FakeImage image{make_image(300, true)};
+
+    EXPECT_EQ(rig.run(image), OtaResult::RebootFailed);
+    ASSERT_EQ(rig.env.reports.size(), 1u);
+    EXPECT_EQ(rig.env.reports[0], "OTA ERR: reboot failed");
+}
+
+// An update that dies partway must not leave the previous image's header,
+// or the new one's, where the bootrom would find it.
+class OtaPartialWriteTest : public ::testing::TestWithParam<bool>
+{};
+
+TEST_P(OtaPartialWriteTest, LeavesNothingBootableInB)
+{
+    Rig rig{/*nor=*/GetParam()};
+    FakeImage previous{make_image(20000, true)};
+    ASSERT_EQ(rig.run(previous), OtaResult::RebootingIntoUpdate);
+    ASSERT_FALSE(b_is_unbootable(rig.device));
+
+    FakeImage next{make_image(20000, true)};
+    next.fail_at = 10000;
+    EXPECT_EQ(rig.run(next), OtaResult::SourceReadFailed);
+    EXPECT_TRUE(b_is_unbootable(rig.device));
+}
+
+TEST_P(OtaPartialWriteTest, ARefusedImageIsNotLeftInB)
+{
+    Rig rig{/*nor=*/GetParam()};
+    FakeImage image{make_image(20000, false)};
+
+    EXPECT_EQ(rig.run(image), OtaResult::NotTbyb);
+    EXPECT_TRUE(b_is_unbootable(rig.device));
+}
+
+INSTANTIATE_TEST_SUITE_P(Devices, OtaPartialWriteTest, ::testing::Bool(),
+                         [](const ::testing::TestParamInfo<bool> &info) {
+                             return std::string(info.param ? "Nor" : "Mram");
+                         });
 
 } // namespace

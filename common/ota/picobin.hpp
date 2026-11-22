@@ -17,22 +17,30 @@ constexpr uint32_t kFlashPageSize = 256;
 constexpr uint32_t kFlashSectorSize = 4096;
 
 constexpr uint32_t kPicobinBlockMarkerStart = 0xffffded3u;
+constexpr uint32_t kPicobinBlockMarkerEnd = 0xab123579u;
 constexpr uint32_t kPicobinItemImageType = 0x42u;
+constexpr uint32_t kPicobinItemLast = 0xffu;
 constexpr uint16_t kImageTypeTbybBit = 0x8000u;
 
-// The start block lives early in the image: a maximum size IMAGE_DEF block is
-// 0x180 bytes, and the SDK emits the marker within the first few hundred.
-constexpr uint32_t kHeaderScanBytes = 1024;
+// The bootrom only looks for an image's first block in its first 4 KiB, so
+// that is all we need to search too.
+constexpr uint32_t kHeaderScanBytes = 4096;
 
-// Returns the IMAGE_TYPE flags from the first picobin block in `image`, or
-// nothing if no well formed block carrying an IMAGE_TYPE item is found.
+// A block is: the start marker, a run of items, a LAST item whose size is the
+// number of words of items before it, a word giving the offset from this
+// block's start to the next block in the loop (0 for a loop of one), and the
+// end marker. Item headers keep the type in the low byte; bit 7 of the type
+// selects a two byte size field rather than one. Sizes are in words.
 //
-// Item headers keep the type in the low byte; bit 7 of the type selects a
-// two byte size field rather than one. Sizes are in words.
+// Returns the IMAGE_TYPE flags of the last IMAGE_TYPE item in the block loop
+// that starts at the first well formed block in `image`, or nothing if there
+// is no such block, it carries no IMAGE_TYPE, or the loop leaves `image`.
 std::optional<uint16_t> image_type_flags(const uint8_t *image, size_t len);
 
-// True only if `image` carries the Try-Before-You-Buy flag. An image that
-// cannot be parsed is reported as not TBYB: it is not one to reboot into.
+// True only if `image` carries the Try-Before-You-Buy flag: every IMAGE_TYPE
+// item in its block loop must have it, so it cannot matter which one the
+// bootrom settles on. An image that cannot be parsed is reported as not
+// TBYB: it is not one to reboot into.
 //
 // This is the assumption the whole OTA safety model rests on. We never call
 // rom_explicit_buy, so a TBYB image stays on probation and the bootrom falls
