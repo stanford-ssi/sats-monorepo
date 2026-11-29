@@ -45,17 +45,19 @@ public:
         return true;
     }
 
-    bool reboot_normal(uint32_t, uint32_t p0, uint32_t p1) override
+    bool reboot_normal(uint32_t delay_ms, uint32_t p0, uint32_t p1) override
     {
         normal_reboots++;
+        last_delay_ms = delay_ms;
         last_p0 = p0;
         last_p1 = p1;
         return reboot_ok;
     }
 
-    bool reboot_into_update(uint32_t, uint32_t device_offset) override
+    bool reboot_into_update(uint32_t delay_ms, uint32_t device_offset) override
     {
         update_reboots++;
+        last_delay_ms = delay_ms;
         last_update_offset = device_offset;
         return reboot_ok;
     }
@@ -72,6 +74,7 @@ public:
     uint32_t last_p0 = 0;
     uint32_t last_p1 = 0;
     uint32_t last_update_offset = 0;
+    uint32_t last_delay_ms = 0;
 };
 
 // Models both boot devices. As MRAM a write simply stores. As NOR flash a
@@ -159,10 +162,9 @@ public:
         return n;
     }
 
-    bool release() override
+    void release() override
     {
         released = true;
-        return true;
     }
 
     size_t max_chunk = SIZE_MAX; // to model a filesystem returning short reads
@@ -222,11 +224,17 @@ std::vector<uint8_t> make_image(size_t len, bool tbyb, size_t header_at = 0)
     return img;
 }
 
-// True if B's first 4 KiB, where the bootrom looks, hold no bootable image.
+// True if B's first 4 KiB, where the bootrom looks, hold no block at all.
 bool b_is_unbootable(const FakeDevice &device)
 {
-    return !image_type_flags(&device.mem[kPartB.offset], kHeaderScanBytes)
-                .has_value();
+    for (uint32_t off = 0; off < kHeaderScanBytes; off += 4) {
+        uint32_t word;
+        std::memcpy(&word, &device.mem[kPartB.offset + off], 4);
+        if (word == kPicobinBlockMarkerStart) {
+            return false;
+        }
+    }
+    return true;
 }
 
 struct Rig
@@ -350,6 +358,8 @@ TEST(OtaUpdaterTest, OnBRebootsToAWithTheRequest)
     EXPECT_EQ(rig.bootrom.update_reboots, 0);
     EXPECT_EQ(rig.bootrom.last_p0, kResumeMagic);
     EXPECT_EQ(rig.bootrom.last_p1, 0x5746u);
+    // Long enough for the report to go out before the reset.
+    EXPECT_EQ(rig.bootrom.last_delay_ms, kRebootDelayMs);
     EXPECT_FALSE(image.released);
     ASSERT_EQ(rig.env.reports.size(), 1u);
     EXPECT_EQ(rig.env.reports[0], to_string(OtaResult::RebootingToA));

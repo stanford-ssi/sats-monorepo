@@ -13,8 +13,8 @@ namespace ota
 
 constexpr uint32_t kCrc32Init = 0xFFFFFFFFu;
 
-// Feeds `len` bytes into a running CRC. Start from kCrc32Init and pass the
-// result through crc32_final, which matches zlib.crc32(data).
+// Feeds `len` bytes into a running CRC started from kCrc32Init. Invert the
+// result to get zlib.crc32(data).
 constexpr uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
 {
     for (size_t i = 0; i < len; i++) {
@@ -24,11 +24,6 @@ constexpr uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
         }
     }
     return crc;
-}
-
-constexpr uint32_t crc32_final(uint32_t crc)
-{
-    return ~crc;
 }
 
 } // namespace ota
