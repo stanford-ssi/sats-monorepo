@@ -30,7 +30,10 @@ int main()
     /* This should only be used after init and through the
        lifetime of main(), so it's not global like slate. */
     static SelectedBoard board;
-    board.init();
+    size_t failed = board.init();
+    if (failed > 0) {
+        printf("BOARD INIT: %zu drivers failed\n", failed);
+    }
 
     DigitalOut *led_gpio = board.led();
 

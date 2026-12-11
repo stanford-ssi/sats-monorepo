@@ -38,6 +38,7 @@ public:
         for (Driver *driver : drivers()) {
             if (!driver->init()) {
                 failed++;
+                printf("BOARD INIT: driver %s failed\n", driver->name().data());
             }
         }
         return failed;
