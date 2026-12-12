@@ -15,7 +15,6 @@ cc_library(
         "selected_board.hpp",
     ],
     deps = [
-        "//common/util",
         "//drivers/burn_wire",
         "//drivers/driver",
         "//hal:hal_interfaces",

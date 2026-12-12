@@ -5,21 +5,15 @@
  * Date: 31 October 2026
  */
 
-#include <array>
-#include <stdint.h>
-
-#include "common/util/all_unique.hpp"
 #include "hal/raspi/raspi_gpio.hpp"
+#include "hal/raspi/raspi_pin.hpp"
 
 #include "boards/board.hpp"
 
 struct PicoPins
 {
-    static constexpr uint32_t kLed = 25;
+    static constexpr raspi::PinId kLed{25};
 };
-
-static_assert(all_unique(std::array{PicoPins::kLed}),
-              "pico: a pin is used twice");
 
 class PicoBoard final : public Board
 {
@@ -28,7 +22,8 @@ public:
 
     DigitalOut *led() override
     {
-        return &led_;
+        /* The led has no driver to fail, so hide it if its pin is taken. */
+        return led_.claimed() ? &led_ : nullptr;
     }
 
 private:

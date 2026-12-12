@@ -1,0 +1,24 @@
+package(default_visibility = ["//visibility:public"])
+
+cc_test(
+    name = "unique_pin_test",
+    size = "small",
+    srcs = ["unique_pin_test.cpp"],
+    deps = [
+        "//hal:fake_hal",
+        "//hal:hal_interfaces",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "raspi_pin_test",
+    size = "small",
+    srcs = ["raspi_pin_test.cpp"],
+    deps = [
+        "//hal:raspi_pin",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

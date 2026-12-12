@@ -5,19 +5,18 @@
  * Date: 31 October 2026
  */
 
-#include <stdint.h>
-
 #include "hal/gpio.hpp"
+#include "hal/raspi/raspi_pin.hpp"
 
 class RaspiDigitalOut final : public DigitalOut
 {
 public:
-    RaspiDigitalOut(uint32_t pin, bool initial);
-
-    void set(bool value) override;
+    RaspiDigitalOut(raspi::PinId pin, bool initial);
 
 private:
-    uint32_t pin_;
+    void do_set(bool value) override;
+
+    raspi::PinId pin_;
 };
 
 /** Raspi-specific pull-up/pull-down settings for internal resistors. */
@@ -31,10 +30,10 @@ enum class Pull
 class RaspiDigitalIn final : public DigitalIn
 {
 public:
-    RaspiDigitalIn(uint32_t pin, Pull pull);
-
-    bool read() const override;
+    RaspiDigitalIn(raspi::PinId pin, Pull pull);
 
 private:
-    uint32_t pin_;
+    bool do_read() const override;
+
+    raspi::PinId pin_;
 };

@@ -6,27 +6,20 @@
  */
 
 #include <array>
-#include <stdint.h>
-
-#include "common/util/all_unique.hpp"
 #include "hal/raspi/raspi_clock.hpp"
 #include "hal/raspi/raspi_gpio.hpp"
+#include "hal/raspi/raspi_pin.hpp"
 
 #include "boards/board.hpp"
 #include "drivers/burn_wire/burn_wire.hpp"
 
 struct PicubedPins
 {
-    static constexpr uint32_t kLed = 25;
-    static constexpr uint32_t kBurnA = 36;
-    static constexpr uint32_t kBurnB = 35;
-    static constexpr uint32_t kBurnRelay = 44;
+    static constexpr raspi::PinId kLed{25};
+    static constexpr raspi::PinId kBurnA{36};
+    static constexpr raspi::PinId kBurnB{35};
+    static constexpr raspi::PinId kBurnRelay{44};
 };
-
-static_assert(all_unique(std::array{PicubedPins::kLed, PicubedPins::kBurnA,
-                                    PicubedPins::kBurnB,
-                                    PicubedPins::kBurnRelay}),
-              "picubed: a pin is used twice");
 
 class PicubedBoard final : public Board
 {
@@ -46,7 +39,8 @@ public:
 
     DigitalOut *led() override
     {
-        return &led_;
+        /* The led has no driver to fail, so hide it if its pin is taken. */
+        return led_.claimed() ? &led_ : nullptr;
     }
 
     BurnWire *burn_wire() override

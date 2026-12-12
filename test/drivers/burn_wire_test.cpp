@@ -10,9 +10,9 @@ namespace
 /* TODO: Write real tests. */
 TEST(BurnWireStubTest, InitFailsAndLeavesDriverNotReady)
 {
-    FakeDigitalOut a{false};
-    FakeDigitalOut b{false};
-    FakeDigitalOut relay{false};
+    FakeDigitalOut a{PinId{36}};
+    FakeDigitalOut b{PinId{35}};
+    FakeDigitalOut relay{PinId{44}};
     FakeClock clock{};
     BurnWire burn{a, b, relay, clock};
 
@@ -22,6 +22,19 @@ TEST(BurnWireStubTest, InitFailsAndLeavesDriverNotReady)
     EXPECT_EQ(a.times_changed(), 0u);
     EXPECT_EQ(b.times_changed(), 0u);
     EXPECT_EQ(relay.times_changed(), 0u);
+}
+
+TEST(BurnWireStubTest, InitFailsWhenAPinIsTaken)
+{
+    FakeDigitalOut led{PinId{25}};
+    FakeDigitalOut a{PinId{36}};
+    FakeDigitalOut b{PinId{35}};
+    FakeDigitalOut relay{PinId{25}}; /* collides with led */
+    FakeClock clock{};
+    BurnWire burn{a, b, relay, clock};
+
+    EXPECT_EQ(burn.init().error(), DriverError::PinConflict);
+    EXPECT_FALSE(burn.ready());
 }
 
 } // namespace

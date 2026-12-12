@@ -12,15 +12,9 @@
 class FakeDigitalOut final : public DigitalOut
 {
 public:
-    explicit FakeDigitalOut(bool initial = false) : value_(initial) {}
-
-    void set(bool value) override
-    {
-        if (value != value_) {
-            times_changed_++;
-        }
-        value_ = value;
-    }
+    explicit FakeDigitalOut(PinId pin, bool initial = false)
+        : DigitalOut(pin), value_(initial)
+    {}
 
     bool get() const
     {
@@ -35,6 +29,14 @@ public:
     }
 
 private:
+    void do_set(bool value) override
+    {
+        if (value != value_) {
+            times_changed_++;
+        }
+        value_ = value;
+    }
+
     bool value_;
     std::size_t times_changed_{};
 };
@@ -42,12 +44,9 @@ private:
 class FakeDigitalIn final : public DigitalIn
 {
 public:
-    explicit FakeDigitalIn(bool initial = false) : level_(initial) {}
-
-    bool read() const override
-    {
-        return level_;
-    }
+    explicit FakeDigitalIn(PinId pin, bool initial = false)
+        : DigitalIn(pin), level_(initial)
+    {}
 
     /** Stands in for whatever drives the pin on real hardware. */
     void drive(bool level)
@@ -56,5 +55,10 @@ public:
     }
 
 private:
+    bool do_read() const override
+    {
+        return level_;
+    }
+
     bool level_;
 };

@@ -15,8 +15,9 @@
 #include "drivers/driver/driver_error.hpp"
 
 /**
- * STUB: not implemented yet. init() always fails, so the driver never
- * becomes ready and the board's init() counts it as one failure.
+ * STUB: not implemented yet. init() fails with PinConflict if any of its
+ * pins was not claimed, and otherwise always fails, so the driver never
+ * becomes ready and the board's init() counts it as a failure.
  */
 class BurnWire final : public Driver
 {
@@ -33,6 +34,9 @@ public:
 private:
     std::expected<void, DriverError> do_init() override
     {
+        if (!a_.claimed() || !b_.claimed() || !relay_.claimed()) {
+            return std::unexpected(DriverError::PinConflict);
+        }
         return std::unexpected(DriverError::NotReady);
     }
 
