@@ -261,7 +261,7 @@ use is the sleeping methods, which are exactly like the ones from Python.
 
 ## Git
 
-You should create a clone of [the onboarding repository](https://github.com/megargayu/ssi-onboarding-26/) using VSCode
+You should create a clone of [the onboarding repository](https://github.com/stanford-ssi/software-onboarding-26) using VSCode
 (or a git client of your choice). If you are using VSCode, they provide a
 [tutorial](https://code.visualstudio.com/docs/sourcecontrol/intro-to-git) on how
 to do this.
