@@ -2,5 +2,9 @@ package(default_visibility = ["//visibility:public"])
 
 cc_library(
     name = "util",
-    hdrs = ["ring_buffer.hpp", "queue.hpp", "interval.hpp"],
+    hdrs = [
+        "interval.hpp",
+        "queue.hpp",
+        "ring_buffer.hpp",
+    ],
 )
