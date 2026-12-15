@@ -11,7 +11,7 @@
  * color, then calls do_dispatch() to do the task's main work.
  *
  * do_dispatch() must be implemented by derived classes.
- * 
+ *
  * Each task tracks its name, dispatch period, and next dispatch time.
  */
 #pragma once
