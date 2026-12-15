@@ -1,0 +1,38 @@
+package(default_visibility = ["//visibility:public"])
+
+# The hardware-free half of over-the-air updates. A board provides the
+# Bootrom / BootDevice / ImageSource / Environment implementations.
+cc_library(
+    name = "ota",
+    srcs = [
+        "ota_updater.cpp",
+        "picobin.cpp",
+    ],
+    hdrs = [
+        "crc32.hpp",
+        "ota_updater.hpp",
+        "picobin.hpp",
+    ],
+)
+
+cc_test(
+    name = "picobin_test",
+    size = "small",
+    srcs = ["picobin_test.cpp"],
+    deps = [
+        ":ota",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ota_updater_test",
+    size = "small",
+    srcs = ["ota_updater_test.cpp"],
+    deps = [
+        ":ota",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
