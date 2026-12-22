@@ -24,3 +24,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "watchdog_test",
+    size = "small",
+    srcs = ["watchdog_test.cpp"],
+    deps = [
+        "//drivers/watchdog",
+        "//hal:fake_hal",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
