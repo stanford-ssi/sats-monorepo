@@ -42,28 +42,63 @@ public:
 private:
     SlateServer<SlateT> slate_server_;
 
-    CommandResult handle_sat_msg(const SatMsg &msg) {(void)msg; return {};}
+    CommandResult handle_sat_msg(const SatMsg &msg)
+    {
+        CommandResult out{};
+
+        std::optional<SatMsg> rsp = slate_server_.handle(msg);   
+        if (rsp) {                                                
+            sats_uhf_Packet pkt = sats_uhf_Packet_init_zero;      
+            pkt.which_body = sats_uhf_Packet_sat_msg_tag;         
+            pkt.body.sat_msg = *rsp;                              
+            out.reply = pkt;                                      
+        }
+
+        return out; 
+    }
     CommandResult handle_request(const sats_uhf_Request &req) {
-        CommandResult out{}
+        CommandResult out{};
         sats_uhf_ResultCode result = sats_uhf_ResultCode_RESULT_CODE_UNSUPPORTED;
         switch(req.which_op){
             case sats_uhf_Request_ping_tag:
                 result = sats_uhf_ResultCode_RESULT_CODE_OK;
+                break;
+            case sats_uhf_Request_command_tag:
+                out = handle_command(req.op.command);
+                if (out.action != CommandAction::None){
+                    result = sats_uhf_ResultCode_RESULT_CODE_OK;
+                }
                 break;
             default:
                 break;
         }
         out.reply = make_response(req.id, result);
         return out;
-
-
     }
+    static CommandResult handle_command(const sats_uhf_Command &cmd){
+        CommandResult out{};
+        switch(cmd.which_cmd){
+            case sats_uhf_Command_reboot_tag:
+                out.action = CommandAction::Reboot;
+                break;
+            case sats_uhf_Command_transmit_off_tag:
+                out.action = CommandAction::TransmitOff;
+                break;
+            case sats_uhf_Command_transmit_on_tag:
+                out.action = CommandAction::TransmitOn;
+                out.transmit_on_duration_s = cmd.cmd.transmit_on.duration_s;
+                break;
+            default:
+                break;
+        }
+        return out;
+    }
+
     static sats_uhf_Packet make_response(uint32_t id, sats_uhf_ResultCode code){
         sats_uhf_Packet pkt = sats_uhf_Packet_init_zero;
         pkt.which_body = sats_uhf_Packet_response_tag;
         pkt.body.response.id = id;
         pkt.body.response.result = code;
         return pkt;
-    }
-    
+    }    
 };
