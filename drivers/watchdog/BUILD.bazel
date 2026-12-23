@@ -1,0 +1,10 @@
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "watchdog",
+    hdrs = ["watchdog.hpp"],
+    deps = [
+        "//drivers/driver",
+        "//hal:hal_interfaces",
+    ],
+)
