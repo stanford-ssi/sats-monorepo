@@ -12,3 +12,41 @@ cc_nanopb_proto_library(
     nanopb_options_files = ["sats_command.options"],
     visibility = ["//visibility:public"],
 )
+
+proto_library(
+    name = "uhf_beacon_proto",
+    srcs = ["uhf_beacon.proto"],
+)
+
+proto_library(
+    name = "uhf_command_proto",
+    srcs = ["uhf_command.proto"],
+)
+
+proto_library(
+    name = "uhf_file_proto",
+    srcs = ["uhf_file.proto"],
+)
+
+proto_library(
+    name = "uhf_packet_proto",
+    srcs = ["uhf_packet.proto"],
+    deps = [
+        ":sats_command_proto",
+        ":uhf_beacon_proto",
+        ":uhf_command_proto",
+        ":uhf_file_proto",
+    ],
+)
+
+cc_nanopb_proto_library(
+    name = "uhf_packet_nanopb",
+    protos = [
+        ":uhf_beacon_proto",
+        ":uhf_command_proto",
+        ":uhf_file_proto",
+        ":uhf_packet_proto",
+    ],
+    deps = [":sats_command_nanopb"],
+    visibility = ["//visibility:public"],
+)
