@@ -1,0 +1,21 @@
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "command_parser",
+    hdrs = ["command_parser.hpp"],
+    deps = [
+        "//proto:uhf_packet_nanopb",
+        "//common/slate",
+    ],
+)
+
+cc_test(
+    name = "command_parser_test",
+    size = "small",
+    srcs = ["command_parser_test.cpp"],
+    deps = [
+        ":command_parser",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

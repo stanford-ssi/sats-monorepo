@@ -3,6 +3,8 @@
 /**
  * Author: Saish Swamidurai
  * Date: 20 December 2026
+ * 
+ * Note* gets slate from the Task class
  */
 
 #include <cstdint>
@@ -27,11 +29,10 @@ struct CommandResult{
 template <typename SlateT>
 class CommandParser {
 public:
-    explicit CommandParser(SlateT &slate) : slate_server_(slate) {}
-    CommandResult handle(const sats_uhf_Packet &in){
+    CommandResult handle(const sats_uhf_Packet &in, SlateT &slate){
         switch(in.which_body) {
         case sats_uhf_Packet_sat_msg_tag:
-            return handle_sat_msg(in.body.sat_msg);
+            return handle_sat_msg(in.body.sat_msg, slate);
         case sats_uhf_Packet_request_tag:
             return handle_request(in.body.request);
         default: 
@@ -40,13 +41,12 @@ public:
     }
 
 private:
-    SlateServer<SlateT> slate_server_;
-
-    CommandResult handle_sat_msg(const SatMsg &msg)
+    CommandResult handle_sat_msg(const SatMsg &msg, SlateT &slate)
     {
         CommandResult out{};
 
-        std::optional<SatMsg> rsp = slate_server_.handle(msg);   
+        SlateServer<SlateT> server{slate}
+        std::optional<SatMsg> rsp = server_.handle(msg);   
         if (rsp) {                                                
             sats_uhf_Packet pkt = sats_uhf_Packet_init_zero;      
             pkt.which_body = sats_uhf_Packet_sat_msg_tag;         
