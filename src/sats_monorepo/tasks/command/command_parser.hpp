@@ -45,8 +45,8 @@ private:
     {
         CommandResult out{};
 
-        SlateServer<SlateT> server{slate}
-        std::optional<SatMsg> rsp = server_.handle(msg);   
+        SlateServer<SlateT> server{slate};
+        std::optional<SatMsg> rsp = server.handle(msg);   
         if (rsp) {                                                
             sats_uhf_Packet pkt = sats_uhf_Packet_init_zero;      
             pkt.which_body = sats_uhf_Packet_sat_msg_tag;         

@@ -13,7 +13,7 @@ message FileRequest {
     FilePut put = 3;
     FileHead head = 4;
     FileList list = 5;
-    FileDelete delete = 6;
+    FileDelete remove = 6;
   }
 }
 
