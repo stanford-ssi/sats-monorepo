@@ -14,6 +14,7 @@
 
 /* Forward declare all drivers here so boards can access them. */
 class BurnWire;
+class Watchdog;
 
 /**
  * Boards own every driver and provide access to them. If the driver
@@ -56,6 +57,11 @@ public:
     }
 
     virtual BurnWire *burn_wire()
+    {
+        return nullptr;
+    }
+
+    virtual Watchdog *watchdog()
     {
         return nullptr;
     }

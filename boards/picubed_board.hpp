@@ -12,6 +12,7 @@
 
 #include "boards/board.hpp"
 #include "drivers/burn_wire/burn_wire.hpp"
+#include "drivers/watchdog/watchdog.hpp"
 
 struct PicubedPins
 {
@@ -19,6 +20,9 @@ struct PicubedPins
     static constexpr raspi::PinId kBurnA{36};
     static constexpr raspi::PinId kBurnB{35};
     static constexpr raspi::PinId kBurnRelay{44};
+
+    /* Temporary, as the final pin isn't decided yet */
+    static constexpr raspi::PinId kWatchdogFeed{6};
 };
 
 class PicubedBoard final : public Board
@@ -29,7 +33,9 @@ public:
           burn_b_(PicubedPins::kBurnB, false),
           burn_relay_(PicubedPins::kBurnRelay, false),
           burn_wire_(burn_a_, burn_b_, burn_relay_, clock_),
-          led_(PicubedPins::kLed, false)
+          led_(PicubedPins::kLed, false),
+          watchdog_feed_(PicubedPins::kWatchdogFeed, false),
+          watchdog_(watchdog_feed_, clock_)
     {}
 
     std::span<Driver *const> drivers() override
@@ -48,6 +54,11 @@ public:
         return &burn_wire_;
     }
 
+    Watchdog *watchdog() override
+    {
+        return &watchdog_;
+    }
+
 private:
     RaspiClock clock_;
 
@@ -58,5 +69,8 @@ private:
     BurnWire burn_wire_;
     RaspiDigitalOut led_;
 
-    std::array<Driver *, 1> drivers_{&burn_wire_};
+    RaspiDigitalOut watchdog_feed_;
+    Watchdog watchdog_;
+
+    std::array<Driver *, 2> drivers_{&burn_wire_, &watchdog_};
 };
