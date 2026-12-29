@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <expected>
 #include <string_view>
 
@@ -42,7 +43,7 @@ public:
             return;
         }
 
-        // Now flip to true
+        // Toggle the pin
         is_high_ = !is_high_;
         feed_.set(is_high_);
         last_change_us_ = now;
